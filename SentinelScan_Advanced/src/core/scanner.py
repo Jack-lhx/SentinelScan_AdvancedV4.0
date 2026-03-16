@@ -8,6 +8,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 from .data_models import ScanFinding, ScanSummary, ScanTargetConfig
 from .xsstrike_adapter import ScanCancelled, XSStrikeAdapter
 
+# 解决循环导入和类型提示的问题
 if TYPE_CHECKING:
     from src.ai.engines.dual_engine import AIService
 
@@ -19,19 +20,18 @@ class ScanWorker(QThread):
     scan_failed = pyqtSignal(str)
     scan_cancelled = pyqtSignal()
 
-    def __init__(
-        self,
-        target_config: ScanTargetConfig,
-        ai_service: AIService | None = None,
-    ):
+    def __init__(self, target_config: ScanTargetConfig, ai_service: 'AIService' | None = None):
         super().__init__()
         self.target_config = target_config
+        self.ai_service = ai_service  # 接收从 UI 传来的 AI Service
         self._stop_requested = False
         self._findings: list[ScanFinding] = []
         self._errors: list[str] = []
+        
+        # 将 AI Service 注入到核心扫描器中 (关键修复点)
         self._adapter = XSStrikeAdapter(
             on_finding=self._handle_finding,
-            ai_service=ai_service,
+            ai_service=self.ai_service 
         )
 
     def run(self) -> None:
@@ -68,10 +68,9 @@ class ScanWorker(QThread):
 
     def stop(self) -> None:
         self._stop_requested = True
-        self.requestInterruption()
 
     def stop_requested(self) -> bool:
-        return self._stop_requested or self.isInterruptionRequested()
+        return self._stop_requested
 
     def _handle_finding(self, finding: ScanFinding) -> None:
         self._findings.append(finding)
